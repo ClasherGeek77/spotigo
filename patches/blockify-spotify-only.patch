@@ -1,0 +1,166 @@
+diff --git a/bk_modules.js b/bk_modules.js
+index fa782ac..0713b6c 100644
+--- a/bk_modules.js
++++ b/bk_modules.js
+@@ -50,7 +50,7 @@ function onins(details) {
+     //"https://chrome.google.com/webstore/detail/"+chrome.runtime.id+"/support"
+     //chrome.runtime.setUninstallURL(url); //fallback! unintall url
+ 
+-    opensp();//open spotify for permissions update
++    // spotify-only fork: never open a tab on install, spotigo runs Spotify in its own single-tab app window
+     openwelcome(); //welcome the user
+     //registerScriptIfNeeded2();
+   }
+@@ -339,6 +339,8 @@ function recheck_customDNR() {
+ };
+ 
+ async function addRulesIfNotPresent(rulesToAdd) {
++  // spotify-only fork: remote-supplied DNR rules are never installed (upstream applies them unvalidated)
++  return;
+   try {
+     // 1. Retrieve the existing dynamic rules
+     var existingRules = await chrome.declarativeNetRequest.getDynamicRules();
+@@ -572,12 +574,16 @@ function reverse_update() {
+ };
+ */
+ function openwelcome() {
++  // spotify-only fork: no welcome tabs
++  return;
+   chrome.tabs.create({
+     url: "https://getblockify.com/welcome/?v=" + chrome.runtime.getManifest().version,
+     selected: true,
+   });
+ };
+ function openwelcome2() {
++  // spotify-only fork: no welcome tabs
++  return;
+   chrome.tabs.create({
+     url: "https://getblockify.com/welcome?ref=update",
+     selected: true,
+diff --git a/manifest.json b/manifest.json
+index 905fd26..aac2b17 100644
+--- a/manifest.json
++++ b/manifest.json
+@@ -1,5 +1,4 @@
+ {
+-  "update_url": "https://clients2.google.com/service/update2/crx",
+   "manifest_version": 3,
+   "name": "__MSG_name__",
+   "short_name": "Spotify Ad Blocker",
+@@ -19,43 +18,6 @@
+     "service_worker": "background.js"
+   },
+   "content_scripts": [
+-    {
+-      "matches": [
+-        "https://*.youtube.com/*"
+-      ],
+-      "css": [
+-        "yt.css"
+-      ],
+-      "js": [
+-        "notifyonads.js"
+-      ],
+-      "all_frames": true,
+-      "run_at": "document_start"
+-    },
+-    {
+-      "matches": [
+-        "https://*.youtube.com/*"
+-      ],
+-      "js": [
+-        "yt_sw_update.js"
+-      ],
+-      "run_at": "document_idle",
+-      "all_frames": false
+-    },
+-    {
+-      "matches": [
+-        "*://*/*"
+-      ],
+-      "exclude_matches": [
+-        "https://open.spotify.com/*",
+-        "https://*.youtube.com/*"
+-      ],
+-      "js": [
+-        "css.js",
+-        "sharebx.js"
+-      ],
+-      "run_at": "document_idle"
+-    },
+     {
+       "matches": [
+         "https://open.spotify.com/*"
+@@ -68,24 +30,6 @@
+         "styles.css"
+       ],
+       "run_at": "document_idle"
+-    },
+-    {
+-      "js": [
+-        "hulu_cs.js"
+-      ],
+-      "matches": [
+-        "*://*.hulu.com/*"
+-      ],
+-      "run_at": "document_start"
+-    },
+-    {
+-      "js": [
+-        "twitch_cs.js"
+-      ],
+-      "matches": [
+-        "*://*.twitch.tv/*"
+-      ],
+-      "run_at": "document_start"
+     }
+   ],
+   "web_accessible_resources": [
+@@ -94,11 +38,7 @@
+         "*"
+       ],
+       "matches": [
+-        "<all_urls>"
+-      ],
+-      "all_frames": true,
+-      "extension_ids": [
+-        "*"
++        "https://open.spotify.com/*"
+       ]
+     }
+   ],
+@@ -120,7 +60,6 @@
+     "storage",
+     "background",
+     "activeTab",
+-    "tabs",
+     "alarms"
+   ],
+   "declarative_net_request": {
+@@ -170,7 +109,12 @@
+     }
+   },
+   "host_permissions": [
+-    "*://*/*"
++    "https://open.spotify.com/*",
++    "https://*.spotify.com/*",
++    "https://*.scdn.co/*",
++    "https://*.spotifycdn.com/*",
++    "https://cdn.getblockify.com/*",
++    "https://blockify.b-cdn.net/*"
+   ],
+   "offline_enabled": true
+ }
+diff --git a/popup.js b/popup.js
+index 3f934fe..7939300 100644
+--- a/popup.js
++++ b/popup.js
+@@ -277,6 +277,8 @@ function recheck_customDNR() {
+ };
+ 
+ async function addRulesIfNotPresent(rulesToAdd) {
++    // spotify-only fork: remote-supplied DNR rules are never installed (upstream applies them unvalidated)
++    return;
+     try {
+         // 1. Retrieve the existing dynamic rules
+         var existingRules = await chrome.declarativeNetRequest.getDynamicRules();

@@ -1,0 +1,48 @@
+# golangci-lint v2 configuration. CI runs it; locally `make lint` runs it when it is installed.
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - bodyclose
+    - errorlint
+    - gocritic
+    - lll
+    - misspell
+    - nilerr
+    - nolintlint
+    - unconvert
+    - wastedassign
+    - whitespace
+  settings:
+    lll:
+      line-length: 120
+    staticcheck:
+      checks:
+        - all
+        - -ST1000 # package comment format
+        - -QF* # quick-fix suggestions
+    errcheck:
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters:
+          - errcheck
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/ClasherGeek77/spotigo
