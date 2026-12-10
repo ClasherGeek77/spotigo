@@ -48,17 +48,20 @@ func ClearSavedSession(profileDir string) {
 // Spotify cannot play audio without it and the component updater is slow on a fresh profile.
 func installWidevine(cfg config.Config) error {
 	target := filepath.Join(cfg.ProfileDir, "WidevineCdm")
-	_, statErr := os.Stat(target)
-	if statErr == nil {
+	if pathExists(target) {
 		return nil
 	}
-	_, sourceErr := os.Stat(cfg.WidevineSourceDir)
-	if sourceErr != nil {
+	if !pathExists(cfg.WidevineSourceDir) {
 		log.Printf("no Widevine source at %s, Chrome will download it on first run", cfg.WidevineSourceDir)
 		return nil
 	}
 	log.Printf("copying Widevine CDM into the spotigo profile")
 	return copyTree(cfg.WidevineSourceDir, target)
+}
+
+func pathExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 // treeCopier copies a directory tree; it is a type so filepath.WalkDir gets a named method, not a closure.

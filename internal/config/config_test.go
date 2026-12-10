@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -74,6 +75,9 @@ func TestSaveThenLoadRoundTrips(t *testing.T) {
 }
 
 func TestSaveWritesOwnerOnlyFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no Unix permission bits")
+	}
 	homeFixture(t)
 	err := Save(Config{SpoofChromeMajor: 160})
 	if err != nil {

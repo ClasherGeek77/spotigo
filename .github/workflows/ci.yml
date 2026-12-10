@@ -25,8 +25,15 @@ jobs:
         run: go build ./...
       - name: vet
         run: go vet ./...
-      - name: test
+      - name: test (race detector)
+        if: runner.os == 'Linux'
         run: go test -race ./...
+      - name: test
+        if: runner.os != 'Linux'
+        run: go test ./...
+        env:
+          # pure-Go build: the runner's external linker produced test binaries that dyld rejected (missing LC_UUID)
+          CGO_ENABLED: "0"
 
   cross-build:
     name: cross build
