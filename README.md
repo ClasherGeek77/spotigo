@@ -22,6 +22,24 @@ Chrome version so Spotify does not nag about an outdated browser.
 It needs Google Chrome (or Chromium). Go is only needed to build; see `go.mod` (Go 1.22 is the last Go that runs on
 macOS 10.15).
 
+## Why not just install it as a PWA?
+
+Chrome can install open.spotify.com as an app (a PWA), and that is the obvious way to get a window without tabs. The
+author tried it and went another way, for one practical reason: **a PWA is tied to your browser.** It runs inside the
+same browser and profile you browse with, so when the browser needs a restart (an update, a crash, a stuck tab) the
+Spotify PWA restarts too, and the music stops.
+
+spotigo is built to be one self-contained launch instead:
+
+- It starts its **own Chrome process with its own profile** (`~/.spotigo/profile`). Restarting, updating or killing your
+  everyday browser does not touch the player, and the player never touches your browser's tabs or logins.
+- Everything the player needs comes up together in that one launch: the single standalone window, the Blockify ad
+  blocker, the presented Chrome version, and the rules that keep it one window. Nothing depends on how your browser is
+  set up.
+- It stays cross-platform and scriptable: no clicking through an install dialog, and no extra app shim to keep in sync.
+  (Chrome 128, the last version for macOS 10.15, also does not serve the DevTools `PWA.install` command that would
+  automate it.)
+
 ## Ad blocking: Blockify
 
 The ads are blocked by **[Blockify](https://github.com/dhanur2/spotify-ad-blocker-extension-blockify)**

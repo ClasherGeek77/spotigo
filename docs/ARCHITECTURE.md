@@ -25,7 +25,7 @@ spotigo is one binary that starts Chrome as a standalone app window on Spotify a
 
 | decision | why |
 |---|---|
-| `--app=<url>` window instead of installing a PWA | works the same on every platform, needs no UI action, keeps the extension and the user agent control. `PWA.install` exists in Chrome's protocol but is not served over the WebSocket debug port in Chrome 128, and an installed PWA would be a separate app without the extension. |
+| `--app=<url>` window instead of installing a PWA | a PWA lives inside the user's everyday browser, so restarting the browser restarts the player; spotigo runs its own Chrome and profile and is independent of it. It also works the same on every platform, needs no UI action, keeps the extension and the user agent control. `PWA.install` exists in Chrome's protocol but is not served over the WebSocket debug port in Chrome 128, and an installed PWA would be a separate app without the extension. |
 | standard library `flag` and a command table, not cobra | six small subcommands; no extra dependency in a tool that loads a browser and an ad blocker. |
 | go-rod `NoDefaultDevice()` | by default rod forces a 1280x800 viewport on every page, so the page ignores the real window size and is clipped. |
 | no `--enable-low-end-device-mode` | measured on Chrome 128 / Catalina: the renderer spins at about 180% CPU and Spotify never paints. |
