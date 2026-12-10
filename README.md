@@ -5,6 +5,9 @@ Spotify web player as a single standalone Chrome window: no tab strip, no addres
 [Blockify](https://github.com/dhanur2/spotify-ad-blocker-extension-blockify) ad blocker loaded, and presents a current
 Chrome version so Spotify does not nag about an outdated browser.
 
+[![ci](https://github.com/ClasherGeek77/spotigo/actions/workflows/ci.yml/badge.svg)](https://github.com/ClasherGeek77/spotigo/actions/workflows/ci.yml)
+[![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+
 ![spotigo running on macOS 10.15: one standalone window, no tabs, no address bar](docs/images/spotigo-window.png)
 
 *A real window from the author's machine (logged out, so only Spotify's public home page shows).*
@@ -12,9 +15,9 @@ Chrome version so Spotify does not nag about an outdated browser.
 | platform | status |
 |---|---|
 | macOS 10.15, Intel | **tested end to end** (details below) |
-| macOS, Apple Silicon | builds and vets, **not run** |
-| Linux (amd64, arm64) | builds and vets, installer written, **not run** |
-| Windows (amd64) | builds and vets, installer written, **not run** |
+| macOS, Apple Silicon | builds; unit tests pass in CI on GitHub's macOS runner; app **not run** |
+| Linux (amd64, arm64) | builds; unit tests pass in CI on Ubuntu; installer written; app **not run** |
+| Windows (amd64) | builds; unit tests pass in CI on Windows; installer written; app **not run** |
 
 It needs Google Chrome (or Chromium). Go is only needed to build; see `go.mod` (Go 1.22 is the last Go that runs on
 macOS 10.15).
@@ -35,9 +38,15 @@ downloads it from its own repository at a pinned commit and applies one small pa
 - switches off the path that applies rules fetched from Blockify's CDN, so only the rules shipped in the package run;
 - stops it opening a tab on install or update (spotigo has its own single window).
 
-Blockify is under the PolyForm Noncommercial License 1.0.0 (the `LICENSE` in the downloaded copy), so it is for
-noncommercial use. spotigo's own code has no licence chosen yet, which means all rights are reserved by the author until
-one is added.
+Blockify is under the PolyForm Noncommercial License 1.0.0 (the `LICENSE` in the downloaded copy), so using it is for
+noncommercial purposes only.
+
+## Licence
+
+spotigo's own code is released under the [MIT License](LICENSE). Blockify is a separate work under its own licence (above)
+and is not part of this repository. The one exception inside this repository is
+[`patches/blockify-spotify-only.patch`](patches/blockify-spotify-only.patch): it quotes small excerpts of Blockify's code
+as context, so it falls under Blockify's licence, not MIT.
 
 ## Does it really work? A real run
 
@@ -113,11 +122,10 @@ runs above, not by unit tests.
 
 ### What was not verified
 
-- Linux and Windows were never run. The code compiles and passes `go vet` for them, and the installers are written, but
-  nobody has started it there yet. Reports are welcome.
-- Apple Silicon was not run.
-- The GitHub Actions workflow and `golangci-lint` configuration have not run yet (`golangci-lint` cannot be installed on
-  the macOS 10.15 machine; `make lint` skips it).
+- On Linux, Windows and Apple Silicon the app itself was never started. GitHub Actions runs the unit tests and the
+  lint on Ubuntu, Windows and macOS (Apple Silicon) and they pass, but that does not exercise Chrome, the installers or
+  the window handling. Reports from those systems are welcome.
+- `golangci-lint` runs in CI only; it cannot be installed on the macOS 10.15 machine, so `make lint` skips it locally.
 - Ad blocking is the author's experience from daily use of Blockify; nothing here measures it.
 
 ### Repeat it yourself

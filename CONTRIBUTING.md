@@ -8,3 +8,5 @@
 
 Platform code (`internal/platform`, `*_darwin.go`, `*_linux.go`, `*_windows.go`) can only be compiled for the other
 systems on your machine; `make vet` does that for all five targets. If you changed it, say which systems you ran it on.
+
+By contributing you agree that your contribution is licensed under the MIT License of this repository (see `LICENSE`).
