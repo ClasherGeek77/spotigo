@@ -57,6 +57,7 @@ func startSession(cfg config.Config) (*session, error) {
 	first := keepOnlyAppWindow(browser, identifyTimeout)
 	applyUserAgent(browser, first.TargetID, cfg)
 	go keepSingleWindow(browser, chrome.PID())
+	go watchAds(first)
 	err = first.Navigate(cfg.StartURL)
 	if err != nil {
 		abort(browser, chrome)

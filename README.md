@@ -83,6 +83,11 @@ safety net, and `make e2e` (below) checks the first three:
    cache, it stays off instead of running the first 500 module factories. The fallback therefore does not work on the
    current player yet; the three fixes above are what keep ads out.
 
+spotigo also watches for this at run time. Every 5 s it looks at the player; when an ad shows the same playback position
+for 30 s it writes one line to `~/.spotigo/spotigo.log` that says what the ad blocker had seen, for example
+`stuck on an ad for 30s at position "0:00" (ad ids detected: none, service worker controls the page: true)`. It only
+reports; it never touches the player. A paused ad looks the same, and the line says so.
+
 ## Licence
 
 spotigo's own code is released under the [MIT License](LICENSE). Blockify is a separate work under its own licence (above)
