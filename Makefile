@@ -46,16 +46,16 @@ vet: ## go vet for this machine and every supported platform
 
 .PHONY: fmt
 fmt: ## format the code with gofmt
-	gofmt -w cmd internal tools
+	gofmt -w cmd internal tools test
 
 .PHONY: fmt-check
 fmt-check: ## fail when a file is not gofmt-formatted
-	@unformatted="$$(gofmt -l cmd internal tools)"; \
+	@unformatted="$$(gofmt -l cmd internal tools test)"; \
 	if [ -n "$$unformatted" ]; then echo "not formatted:"; echo "$$unformatted"; exit 1; fi
 
 .PHONY: line-length
 line-length: ## fail when a Go line is longer than 120 columns
-	@long="$$(find cmd internal tools -name '*.go' -exec awk 'length($$0) > $(MAX_LINE) {print FILENAME":"FNR": "length($$0)" columns"}' {} +)"; \
+	@long="$$(find cmd internal tools test -name '*.go' -exec awk 'length($$0) > $(MAX_LINE) {print FILENAME":"FNR": "length($$0)" columns"}' {} +)"; \
 	if [ -n "$$long" ]; then echo "$$long"; exit 1; fi
 
 .PHONY: lint
@@ -80,6 +80,10 @@ cross: ## build binaries for macOS, Linux and Windows into dist/
 .PHONY: extension
 extension: ## fetch the Blockify ad blocker (pinned upstream commit + our patch) into ~/.spotigo/extension
 	scripts/fetch-extension.sh
+
+.PHONY: e2e
+e2e: ## end-to-end ad blocker check: real extension, real Chrome, mock Spotify (needs Chrome, see scripts/e2e.sh)
+	scripts/e2e.sh
 
 .PHONY: app
 app: ## build ~/Applications/Spotigo.app (macOS only)

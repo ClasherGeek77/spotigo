@@ -1,0 +1,86 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>spotigo mock player</title>
+<script>
+  // Bootstrap, written the way Spotify's bundle behaves: it runs at once, opens the dealer socket and asks for the
+  // playback state before the page has finished loading, and keeps its own references to both.
+  window.mock = {hookedSocket: false, wsFrames: 0};
+  var dealer = new WebSocket('wss://gew4-dealer.g2.spotify.com/?access_token=mock');
+  window.mock.hookedSocket = Object.prototype.hasOwnProperty.call(dealer, 'send');
+  dealer.addEventListener('message', function () {
+    window.mock.wsFrames += 1;
+  });
+  fetch('/track-playback/v1/devices/mock/state', {method: 'PUT', body: '{}'});
+</script>
+<body>
+<script>
+  var MEDIA_TIMEOUT_MS = 8000;
+  var DETECTION_WAIT_MS = 6000;
+  var POLL_MS = 100;
+  var RULE_INSTALL_MS = 2000;
+
+  function pause(ms) {
+    return new Promise(function (resolve) {
+      setTimeout(resolve, ms);
+    });
+  }
+
+  // loadMedia loads an ad file the way the player does and reports what the media element made of it.
+  function loadMedia(url) {
+    return new Promise(function (resolve) {
+      var video = document.createElement('video');
+      video.muted = true;
+      video.onerror = function () {
+        resolve({ok: false, error: video.error.code + ' ' + video.error.message});
+      };
+      video.onloadedmetadata = function () {
+        resolve({ok: true, duration: video.duration});
+      };
+      setTimeout(function () {
+        resolve({ok: false, error: 'timeout, networkState ' + video.networkState});
+      }, MEDIA_TIMEOUT_MS);
+      video.src = url;
+      video.load();
+    });
+  }
+
+  async function waitForControl() {
+    await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+    while (!navigator.serviceWorker.controller) {
+      await pause(POLL_MS);
+    }
+  }
+
+  // waitForAdIds waits for the ad-blocker's detector to publish the ad file ids it read from the player state.
+  async function waitForAdIds() {
+    var waited = 0;
+    while (waited < DETECTION_WAIT_MS) {
+      var ids = document.body.getAttribute('ad_content_id') || '';
+      if (ids.indexOf('adfile-ws') >= 0 && ids.indexOf('adfile-fetch') >= 0) {
+        return ids;
+      }
+      await pause(POLL_MS);
+      waited += POLL_MS;
+    }
+    return document.body.getAttribute('ad_content_id');
+  }
+
+  async function run() {
+    await waitForControl();
+    var adIds = await waitForAdIds();
+    // ids -> content script -> storage -> service worker -> session rules takes a moment
+    await pause(RULE_INSTALL_MS);
+    var result = {
+      serviceWorkerControlled: true,
+      hookedSocket: window.mock.hookedSocket,
+      wsFrames: window.mock.wsFrames,
+      adContentIds: adIds,
+      announcedAd: await loadMedia('https://adstudio-assets.scdn.co/mp3/adfile-ws.mp3'),
+      unannouncedAd: await loadMedia('https://adstudio-assets.scdn.co/mp3/never-announced.mp3'),
+    };
+    window.mockResult = result;
+  }
+
+  run();
+</script>
