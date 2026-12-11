@@ -1,5 +1,5 @@
 diff --git a/bk_modules.js b/bk_modules.js
-index fa782ac..0713b6c 100644
+index fa782ac..d2df8fe 100644
 --- a/bk_modules.js
 +++ b/bk_modules.js
 @@ -50,7 +50,7 @@ function onins(details) {
@@ -37,8 +37,210 @@ index fa782ac..0713b6c 100644
    chrome.tabs.create({
      url: "https://getblockify.com/welcome?ref=update",
      selected: true,
+@@ -590,29 +596,28 @@ function kbshortcut(command) {
+   }
+ };
+ 
++// spotify-only fork: replace the session rules with the ones the ad detector stored, in ONE atomic call. The old
++// handler removed and added in nested callbacks (two quick detections raced each other and an add could fail on a
++// duplicate id) and only ran on a storage event. A detection that is stored while this worker is still starting
++// never produces an event for it, so the worker also calls this once when it starts (bk_start.js).
++async function installStoredSessionRules() {
++  var stored = await chrome.storage.local.get(["newRules"]);
++  var rules = stored.newRules || [];
++  if (rules.length == 0) {
++    return;
++  }
++  var current = await chrome.declarativeNetRequest.getSessionRules();
++  await chrome.declarativeNetRequest.updateSessionRules({
++    removeRuleIds: current.map(rule => rule.id),
++    addRules: rules
++  });
++}
++
+ function handleStorageChanges(changes) {
+   if (changes.update_dnr && changes.update_dnr.newValue != changes.update_dnr.oldValue) {
+-    chrome.declarativeNetRequest.getSessionRules(currentRules => {
+-      var existingIds = currentRules.map(rule => rule.id);
+-
+-      chrome.declarativeNetRequest.updateSessionRules({
+-        removeRuleIds: existingIds
+-      }, () => {
+-
+-        chrome.storage.local.get(["newRules"]).then((result) => {
+-          chrome.declarativeNetRequest.updateSessionRules({
+-            addRules: result.newRules
+-          });
+-
+-          if (chrome.runtime.lastError) {
+-            console.error('Failed to update rules:', chrome.runtime.lastError);
+-          }
+-        });
+-
+-      });
++    installStoredSessionRules().catch(error => {
++      console.error('Failed to update rules:', error);
+     });
+-
+-
+   }
+   //check first if the exceptions has been updated
+   if (changes.exceptions || changes.staticrules) {
+diff --git a/bk_start.js b/bk_start.js
+index e845852..b4f04e7 100644
+--- a/bk_start.js
++++ b/bk_start.js
+@@ -47,6 +47,11 @@ chrome.runtime.onMessage.addListener((request, sender) => {
+   return true;
+ });
+ 
++// spotify-only fork: apply what the detector stored before this worker was listening (see bk_modules.js)
++installStoredSessionRules().catch(error => {
++  console.error('Failed to install the stored rules:', error);
++});
++
+ setSwitches();
+ setupAlarm();
+ updateYouTubeBlockingScript();
+diff --git a/content_script.js b/content_script.js
+index 23aa9ac..a49bb8a 100644
+--- a/content_script.js
++++ b/content_script.js
+@@ -194,9 +194,9 @@ function addcss()
+ };
+ */
+ 
+-async function injectOtherScripts() 
++async function injectOtherScripts()
+ {
+-	await injectScript('injected/adsRemovalV1.js');
++	// spotify-only fork: injected/adsRemovalV1.js is a document_start main-world content script (see manifest.json)
+ 	await injectScript('lib/sweetalert.min.js');
+ }
+ 
+@@ -481,20 +481,11 @@ function injectFunctionInstantly_1()
+ 	console.log(s);
+ 	*/
+ 
+-	var s = document.createElement('script');
+-	s.src = chrome.runtime.getURL("hook.js");
+-
+-	s.onload = function() 
+-	{
+-		// This function will be executed after the script has finished loading and executing
+-		// Place your desired code here
+-		injectOtherScripts();
+-	};
+-
+-	//setTimeout(function(){
+-	(document.head||document.documentElement).appendChild(s);
+-	//}, 1500);
+-	
++	// spotify-only fork: hook.js used to be injected here, after the load event plus 1.5 s. By then Spotify had
++	// opened its dealer websocket and kept its own fetch, so the hooks saw no player state, no ad was ever
++	// detected, and ads were left to the generic static rules. hook.js and adsRemovalV1.js now run at
++	// document_start in the main world (manifest.json); only the dialog library is still added late.
++	injectOtherScripts();
+ 
+ 	localStorage.removeItem("local_a");
+ }
+@@ -817,7 +808,14 @@ var observer2 = new MutationObserver(handleAttributeChange2);
+ 
+ // Start observing the target element
+ observer2.observe(target_el2, observerConfig2);
+-	
++
++// spotify-only fork: the hooks now run before the page, so ad ids can be published before this observer exists
++var existingAdIds = target_el2.getAttribute('ad_content_id');
++if(existingAdIds != undefined && existingAdIds != null && existingAdIds != "" && existingAdIds != "[]")
++{
++	updateDNR(existingAdIds);
++}
++
+ };
+ 
+ function onupdated()
+diff --git a/hook.js b/hook.js
+index b663577..6e4dca3 100644
+--- a/hook.js
++++ b/hook.js
+@@ -60,7 +60,9 @@
+ 			{
+ 				if (!onmessageFunction)
+ 				{
+-					console.log("warning: no onmessageFunction");
++					// spotify-only fork: the page may subscribe with addEventListener instead of onmessage; the
++					// ad detector in wsHook.after must still see every frame, so run it for its side effects.
++					wsHook.after(new MutableMessageEvent(event), this.url);
+ 					return;
+ 				}
+ 			
+@@ -80,6 +82,14 @@
+ 
+ 			return WSObject;
+ 		}
++
++		// spotify-only fork: this wrapper is now installed before the page's own scripts, so the page sees it as
++		// its WebSocket from the start. Keep what code written against the real class relies on.
++		WebSocket.prototype = _WS.prototype;
++		WebSocket.CONNECTING = _WS.CONNECTING;
++		WebSocket.OPEN = _WS.OPEN;
++		WebSocket.CLOSING = _WS.CLOSING;
++		WebSocket.CLOSED = _WS.CLOSED;
+ 	})();
+ 
+ 	// Mutable MessageEvent.
+diff --git a/injected/adsRemovalV1.js b/injected/adsRemovalV1.js
+index 2057466..e1948f7 100644
+--- a/injected/adsRemovalV1.js
++++ b/injected/adsRemovalV1.js
+@@ -323,6 +323,13 @@ wsHook.after = function (messageEvent, url) {
+ This program is an IP of ImpactEngine Digital LLP. Any direct/indirect IP theft will attract strong legal actions.
+ */
+ function fetchContentIdsAndSetAttribute(stateMachine, source = "fetch") {
++  // spotify-only fork: this script now runs at document_start, so the first state can arrive before <body> exists
++  if (!document.body) {
++    setTimeout(function () {
++      fetchContentIdsAndSetAttribute(stateMachine, source);
++    }, 100);
++    return;
++  }
+   var tracks = stateMachine["tracks"];
+   var adContentIds = [];
+ 
+@@ -436,7 +443,15 @@ function loadController(){
+   // Capture webpack require
+   window.__wpRequire = null;
+ 
+-  window.webpackChunkclient_web.push([[Math.random()], {}, (req) => {
++  // spotify-only fork: Spotify moved its bundler from webpack (window.webpackChunkclient_web) to rspack
++  // (window.rspackChunk). The old code threw a TypeError here, so this fallback silently never ran.
++  var chunkArray = window.webpackChunkclient_web || window.rspackChunk;
++  if (!chunkArray) {
++    console.warn("Blockify (spotigo): fallback blocker unavailable, no webpack/rspack chunk array found");
++    return;
++  }
++
++  chunkArray.push([[Math.random()], {}, (req) => {
+       window.__wpRequire = req;
+       console.log("Webpack require captured");
+   }
+@@ -450,6 +465,13 @@ function loadController(){
+         return;
+     }
+ 
++    // spotify-only fork: rspack exposes no module cache (req.c). The code below would then RUN the first 500 module
++    // factories with fake module objects, which can break the player, so on rspack the fallback stays off.
++    if (!window.webpackChunkclient_web && !(req.c && Object.keys(req.c).length)) {
++        console.warn("Blockify (spotigo): fallback blocker unavailable, the bundle exposes no module cache");
++        return;
++    }
++
+     // Use existing cache if available, otherwise build limited safe cache
+     const moduleCache =
+       req.c && Object.keys(req.c).length
 diff --git a/manifest.json b/manifest.json
-index 905fd26..aac2b17 100644
+index 905fd26..f019214 100644
 --- a/manifest.json
 +++ b/manifest.json
 @@ -1,5 +1,4 @@
@@ -47,12 +249,10 @@ index 905fd26..aac2b17 100644
    "manifest_version": 3,
    "name": "__MSG_name__",
    "short_name": "Spotify Ad Blocker",
-@@ -19,43 +18,6 @@
-     "service_worker": "background.js"
-   },
+@@ -21,40 +20,14 @@
    "content_scripts": [
--    {
--      "matches": [
+     {
+       "matches": [
 -        "https://*.youtube.com/*"
 -      ],
 -      "css": [
@@ -81,17 +281,21 @@ index 905fd26..aac2b17 100644
 -      "exclude_matches": [
 -        "https://open.spotify.com/*",
 -        "https://*.youtube.com/*"
--      ],
--      "js": [
++        "https://open.spotify.com/*"
+       ],
+       "js": [
 -        "css.js",
 -        "sharebx.js"
--      ],
++        "hook.js",
++        "injected/adsRemovalV1.js"
+       ],
 -      "run_at": "document_idle"
--    },
++      "run_at": "document_start",
++      "world": "MAIN"
+     },
      {
        "matches": [
-         "https://open.spotify.com/*"
-@@ -68,24 +30,6 @@
+@@ -68,24 +41,6 @@
          "styles.css"
        ],
        "run_at": "document_idle"
@@ -116,7 +320,7 @@ index 905fd26..aac2b17 100644
      }
    ],
    "web_accessible_resources": [
-@@ -94,11 +38,7 @@
+@@ -94,11 +49,7 @@
          "*"
        ],
        "matches": [
@@ -129,7 +333,7 @@ index 905fd26..aac2b17 100644
        ]
      }
    ],
-@@ -120,7 +60,6 @@
+@@ -120,7 +71,6 @@
      "storage",
      "background",
      "activeTab",
@@ -137,7 +341,7 @@ index 905fd26..aac2b17 100644
      "alarms"
    ],
    "declarative_net_request": {
-@@ -170,7 +109,12 @@
+@@ -170,7 +120,12 @@
      }
    },
    "host_permissions": [
@@ -164,3 +368,53 @@ index 3f934fe..7939300 100644
      try {
          // 1. Retrieve the existing dynamic rules
          var existingRules = await chrome.declarativeNetRequest.getDynamicRules();
+diff --git a/rules.json b/rules.json
+index f7b0754..020378e 100644
+--- a/rules.json
++++ b/rules.json
+@@ -117,5 +117,45 @@
+         "media"
+       ]
+     }
++  },
++  {
++    "id": 9,
++    "priority": 100000,
++    "action": {
++      "redirect": {
++        "url": "https://blockify.b-cdn.net/noop-1s.mp4"
++      },
++      "type": "redirect"
++    },
++    "condition": {
++      "initiatorDomains": [
++        "open.spotify.com"
++      ],
++      "requestDomains": [
++        "adstudio-assets.scdn.co"
++      ],
++      "resourceTypes": [
++        "media"
++      ]
++    }
++  },
++  {
++    "id": 10,
++    "priority": 100000,
++    "action": {
++      "redirect": {
++        "url": "https://blockify.b-cdn.net/noop-1s.mp4"
++      },
++      "type": "redirect"
++    },
++    "condition": {
++      "initiatorDomains": [
++        "open.spotify.com"
++      ],
++      "urlFilter": "||scdn.co/mp3/",
++      "resourceTypes": [
++        "media"
++      ]
++    }
+   }
+ ]

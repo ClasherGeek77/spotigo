@@ -30,6 +30,7 @@ func TestAdBlockerChain(t *testing.T) {
 	checkScenarioIsValid(t, result)
 	checkHooksArePresentBeforeThePage(t, result)
 	checkAdsAreDetected(t, result)
+	checkDetectedRulesAreActive(t, fixture)
 	checkAnnouncedAdIsReplaced(t, result)
 	checkUnannouncedAdIsReplaced(t, result)
 }
@@ -57,6 +58,21 @@ func checkAdsAreDetected(t *testing.T, result scenarioResult) {
 	}
 	if !strings.Contains(result.AdContentIDs, "adfile-fetch") {
 		t.Errorf("ad id from the playback-state fetch was not detected, ad_content_id = %q", result.AdContentIDs)
+	}
+}
+
+// checkDetectedRulesAreActive: ids that were detected must end up as active session rules in the extension's worker.
+// A detection written while the worker is still starting produces no storage event for it, so without a catch-up at
+// worker start the rules stay stored but never active, and the ad is only saved by the static rules.
+func checkDetectedRulesAreActive(t *testing.T, fixture *chromeFixture) {
+	state, err := fixture.waitForSessionRules()
+	if err != nil {
+		t.Errorf("reading the extension's worker: %v", err)
+		return
+	}
+	t.Logf("extension worker state: %+v", state)
+	if state.SessionRules == 0 {
+		t.Errorf("detected ads were stored as %d rules but no session rule is active", state.StoredRules)
 	}
 }
 

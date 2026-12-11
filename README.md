@@ -45,8 +45,8 @@ spotigo is built to be one self-contained launch instead:
 The ads are blocked by **[Blockify](https://github.com/dhanur2/spotify-ad-blocker-extension-blockify)**
 ([getblockify.com](https://getblockify.com/)), an open-source Manifest V3 ad blocker for Spotify's web player. spotigo
 loads it into its own Chrome profile. The author uses spotigo with Blockify every day and finds that it blocks the ads on
-the web player well. That is daily use, not a benchmark: no test here measures ad blocking. All credit for the ad
-blocking goes to the Blockify authors.
+the web player well. That is daily use, not a benchmark: nothing here measures how many real ads get through. All credit
+for the ad blocking goes to the Blockify authors.
 
 spotigo does not redistribute Blockify. `make extension` (also run by `make app` and by both installers when needed)
 downloads it from its own repository at a pinned commit and applies one small patch,
@@ -54,10 +54,34 @@ downloads it from its own repository at a pinned commit and applies one small pa
 
 - limits it to Spotify's hosts (upstream asks for access to every site);
 - switches off the path that applies rules fetched from Blockify's CDN, so only the rules shipped in the package run;
-- stops it opening a tab on install or update (spotigo has its own single window).
+- stops it opening a tab on install or update (spotigo has its own single window);
+- fixes what stopped it working on Spotify's current web player, found when a stuck "Advertisement" never moved on
+  (see [Why an ad could get stuck](#why-an-ad-could-get-stuck)).
 
 Blockify is under the PolyForm Noncommercial License 1.0.0 (the `LICENSE` in the downloaded copy), so using it is for
 noncommercial purposes only.
+
+### Why an ad could get stuck
+
+The player sat on "Advertisement" at 0:00 and never moved on. Three defects together caused it, a fourth took away the
+safety net, and `make e2e` (below) checks the first three:
+
+1. **Ad replacement used a redirect Chrome refuses.** Blockify's generic rules redirect ad audio to a file inside the
+   extension. Spotify's service worker controls the page, and for such a page Chrome rejects a redirect to a
+   `chrome-extension://` URL (`net::ERR_UNSAFE_REDIRECT`). The ad file never loaded, so the player waited for it
+   forever. spotigo adds static rules that redirect Spotify's ad audio to the `https://` noop file instead, which
+   Chrome accepts.
+2. **The detector was blind.** Blockify read the player state through hooks on `WebSocket` and `fetch`, injected after the
+   page's load event plus 1.5 s. Spotify opens its dealer socket and takes its own `fetch` earlier, so the hooks saw
+   nothing and no ad was ever detected. The hooks now run at `document_start` in the page's own world, ahead of every
+   Spotify script, and they also see messages of a page that subscribes with `addEventListener`.
+3. **A detection could be stored but never applied.** The detector hands the ad ids to the extension's service worker
+   through a storage change. A change written while the worker is still starting produces no event for it, so the rules
+   stayed in storage. The worker now installs the stored rules when it starts, and in one atomic call.
+4. **The fallback blocker died silently.** Spotify moved from webpack to rspack (`window.rspackChunk`), so the fallback
+   threw on a missing `window.webpackChunkclient_web`. It now looks for either, and on rspack, which exposes no module
+   cache, it stays off instead of running the first 500 module factories. The fallback therefore does not work on the
+   current player yet; the three fixes above are what keep ads out.
 
 ## Licence
 
@@ -138,13 +162,32 @@ cli 60%, process 38%, logging 42%, **player 7%**. The `player` package drives a 
 without one is a pure function (`planWindows`, `parseControlURL`, `leanSwitches`); the rest of it is covered by the real
 runs above, not by unit tests.
 
+### `make e2e`: the ad blocker against a mock Spotify
+
+```console
+$ make e2e
+extension ready in /var/folders/.../extension
+    ads_test.go:27: scenario result: {ServiceWorkerControlled:true HookedSocket:true WSFrames:1 AdContentIDs:["adfile-fetch","adfile-ws"] AnnouncedAd:{OK:true Duration:1.06 ...} UnannouncedAd:{OK:true Duration:1.06 ...}}
+    ads_test.go:73: extension worker state: {SessionRules:14 StoredRules:14}
+--- PASS: TestAdBlockerChain
+```
+
+It fetches the pinned Blockify with the patch, loads it into headless Chrome and opens a mock `open.spotify.com` that
+has what mattered in the field: a service worker controlling the page, a dealer websocket and a playback-state request
+opened by the page's first script, and ad audio that only plays when the ad blocker replaces it. It needs a Chrome
+(`SPOTIGO_E2E_CHROME`, otherwise the one rod finds). Run against the patch before this fix it fails on every link;
+taking out the static rules, the early hooks, the websocket-listener fix or the worker's start-up catch-up each makes the
+matching check fail. It proves the mechanism against a mock, not against real ads. The rspack guard of the fallback is
+not covered by it.
+
 ### What was not verified
 
 - On Linux, Windows and Apple Silicon the app itself was never started. GitHub Actions runs the unit tests and the
   lint on Ubuntu, Windows and macOS (Apple Silicon) and they pass, but that does not exercise Chrome, the installers or
   the window handling. Reports from those systems are welcome.
 - `golangci-lint` runs in CI only; it cannot be installed on the macOS 10.15 machine, so `make lint` skips it locally.
-- Ad blocking is the author's experience from daily use of Blockify; nothing here measures it.
+- Ad blocking on real Spotify is the author's experience from daily use of Blockify; nothing here measures how many real
+  ads get through. `make e2e` checks the mechanism against a mock only.
 
 ### Repeat it yourself
 
@@ -199,6 +242,7 @@ last one). `"disable_auto_ua": true` freezes it.
 ```sh
 make help     # every target
 make check    # gofmt, 120-column limit, go vet on all five platforms, golangci-lint if installed, tests
+make e2e      # the real ad blocker in a real Chrome against a mock Spotify (needs Chrome)
 make cover    # coverage summary
 ```
 
@@ -217,7 +261,8 @@ internal/process/   find and raise the running window
 internal/bundle/    files inside Spotigo.app
 internal/logging/   log file
 internal/version/   build version (set with -ldflags)
-patches/            the small patch applied to Blockify
+patches/            the patch applied to Blockify
+test/e2e/           end-to-end check of the ad blocker against a mock Spotify (build tag e2e)
 macos/reopenguard/  Objective-C fix for the Dock click (macOS only)
 scripts/            installers
 tools/icon/         draws the app icon

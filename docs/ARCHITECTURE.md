@@ -32,6 +32,7 @@ spotigo is one binary that starts Chrome as a standalone app window on Spotify a
 | Dock-click fix as an injected library (`macos/reopenguard`) | Chrome's reopen handler opens a New Tab window whenever no visible tabbed window exists, and the app window does not count. Chrome has no setting for it, and closing the stray window afterwards still shows it. The library replaces that one handler in memory; no Chrome file on disk is modified. |
 | window guard for Cmd+T / Cmd+N / menu "New Window" | these commands cannot be disabled without patching Chrome further, so any tabbed window is closed again. Windows a page opened itself (login popups) are kept. |
 | Blockify is fetched at a pinned commit and patched, not copied into this repository | it is PolyForm Noncommercial code owned by its authors; spotigo's own code stays separate, and pinning the commit keeps builds reproducible. `scripts/fetch-extension.sh` clones upstream, checks out the pin, and applies `patches/blockify-spotify-only.patch`. |
+| the ad blocker's hooks run at `document_start` in the main world, and its static rules redirect ad audio to an `https://` file | Spotify's service worker controls the page, and Chrome refuses a redirect to a `chrome-extension://` URL there; hooks injected after the load event miss the dealer socket the page opens first. `make e2e` reproduces both against a mock. |
 | incognito disabled by preference | greys out "New Incognito Window" in Chrome's menus. |
 
 ## Spoofed identity

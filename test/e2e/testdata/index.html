@@ -17,7 +17,8 @@
   var MEDIA_TIMEOUT_MS = 8000;
   var DETECTION_WAIT_MS = 6000;
   var POLL_MS = 100;
-  var RULE_INSTALL_MS = 2000;
+  var RULE_INSTALL_MS = 15000;
+  var RETRY_MS = 500;
 
   function pause(ms) {
     return new Promise(function (resolve) {
@@ -42,6 +43,18 @@
       video.src = url;
       video.load();
     });
+  }
+
+  // loadMediaEventually retries while the worker is still installing the rules that replace the ad.
+  async function loadMediaEventually(url) {
+    var waited = 0;
+    var outcome = await loadMedia(url);
+    while (!outcome.ok && waited < RULE_INSTALL_MS) {
+      await pause(RETRY_MS);
+      waited += RETRY_MS;
+      outcome = await loadMedia(url);
+    }
+    return outcome;
   }
 
   async function waitForControl() {
@@ -69,14 +82,12 @@
   async function run() {
     await waitForControl();
     var adIds = await waitForAdIds();
-    // ids -> content script -> storage -> service worker -> session rules takes a moment
-    await pause(RULE_INSTALL_MS);
     var result = {
       serviceWorkerControlled: true,
       hookedSocket: window.mock.hookedSocket,
       wsFrames: window.mock.wsFrames,
       adContentIds: adIds,
-      announcedAd: await loadMedia('https://adstudio-assets.scdn.co/mp3/adfile-ws.mp3'),
+      announcedAd: await loadMediaEventually('https://adstudio-assets.scdn.co/mp3/adfile-ws.mp3'),
       unannouncedAd: await loadMedia('https://adstudio-assets.scdn.co/mp3/never-announced.mp3'),
     };
     window.mockResult = result;
